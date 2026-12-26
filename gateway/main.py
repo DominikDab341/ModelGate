@@ -14,4 +14,6 @@ def health() -> dict[str, str]:
 @app.post("/api/chat/completions")
 def create_chat_completions(request: ChatRequest) -> ChatResponse:
     # TODO: return 502 when the provider fails (currently a generic 500).
+    # This includes a missing GEMINI_API_KEY: in Docker it is an empty string,
+    # so Gemini returns 403; outside Docker os.environ raises KeyError.
     return ChatResponse(answer=gemini.ask(request.message))

@@ -6,7 +6,7 @@ A learning and portfolio project that runs locally in Docker.
 
 ## Status
 
-- **Stage 1 of 3 (current, in progress):** gateway calling the Anthropic API
+- **Stage 1 of 3 (current, in progress):** gateway calling the Gemini API
   through HTTPX (no SDK), one model, no database or team API keys.
 - Stage 2: mock-provider container as the second provider (model `demo`), and adapters.
 - Stage 3: PostgreSQL, teams, usage history and costs.
@@ -19,6 +19,7 @@ Python 3.13, FastAPI, HTTPX, uv.
 
 - `uv sync`: install dependencies
 - `uv add <package>`: add a dependency (do not use pip)
+- `docker compose up --build`: run the gateway at http://127.0.0.1:8000 (starts without `GEMINI_API_KEY`, but Gemini calls need it in `.env`)
 
 ## Rules
 
