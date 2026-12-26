@@ -4,14 +4,10 @@ A REST API gateway for AI models: it checks team permissions, forwards the promp
 to a provider, returns a unified response format and records the cost.
 A learning and portfolio project that runs locally in Docker.
 
-## Status
+## Scope
 
-- **Stage 1 of 3 (current, in progress):** gateway calling the Gemini API
-  through HTTPX (no SDK), one model, no database or team API keys.
-- Stage 2: mock-provider container as the second provider (model `demo`), and adapters.
-- Stage 3: PostgreSQL, teams, usage history and costs.
-
-Do not add anything from later stages or extensions (e.g. Redis, RabbitMQ) unless asked.
+Build only what the task asks for. Do not add new providers, services
+or infrastructure (e.g. PostgreSQL, Redis, RabbitMQ) unless asked.
 
 ## Stack and commands
 
@@ -23,7 +19,7 @@ Python 3.13, FastAPI, HTTPX, uv.
 
 ## Rules
 
-Apply each rule once its stage is reached.
+Apply each rule once the feature it covers exists.
 
 - Each provider's format is translated by its own adapter; the client always gets `answer`.
 - Every provider call has a timeout; when it is exceeded, return 504.
@@ -32,7 +28,7 @@ Apply each rule once its stage is reached.
 - Never store or log prompts, responses or API keys.
 - Read provider API keys only from environment variables (local `.env`, never committed).
 - Tests (Pytest) never call a paid API or need a real key: use `httpx.MockTransport`,
-  or the mock provider from stage 2.
+  or the mock provider once it exists.
 
 ## Collaboration
 
