@@ -8,11 +8,21 @@ from gateway.providers import gemini
 
 @pytest.fixture
 def mock_gemini(monkeypatch):
-    def install(status_code: int, body: dict) -> list[httpx.Request]:
+    def install(
+        status_code: int = 200,
+        body: object = None,
+        *,
+        content: bytes | None = None,
+        error: httpx.RequestError | None = None,
+    ) -> list[httpx.Request]:
         requests = []
 
         def handler(request: httpx.Request) -> httpx.Response:
             requests.append(request)
+            if error is not None:
+                raise error
+            if content is not None:
+                return httpx.Response(status_code, content=content)
             return httpx.Response(status_code, json=body)
 
         client = httpx.Client(transport=httpx.MockTransport(handler))
@@ -27,6 +37,7 @@ def test_chat_returns_only_model_text(mock_gemini):
     requests = mock_gemini(
         200,
         {
+            "status": "completed",
             "steps": [
                 {"type": "thought", "signature": "abc"},
                 {
@@ -36,7 +47,7 @@ def test_chat_returns_only_model_text(mock_gemini):
                         {"type": "text", "text": "there"},
                     ],
                 },
-            ]
+            ],
         },
     )
 
@@ -56,8 +67,97 @@ def test_empty_message_does_not_reach_provider(mock_gemini):
     assert requests == []
 
 
-def test_provider_error_raises(mock_gemini):
-    mock_gemini(500, {"error": {"message": "provider failed"}})
+@pytest.mark.parametrize(
+    ("status_code", "body"),
+    [
+        (500, {"error": {"message": "secret provider details"}}),
+        (
+            200,
+            {
+                "status": "incomplete",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [{"type": "text", "text": "Hel"}],
+                    }
+                ],
+            },
+        ),
+        (200, {"status": "completed", "steps": []}),
+        (200, {"unexpected": "format"}),
+        (200, []),
+    ],
+)
+def test_provider_failure_returns_502(mock_gemini, status_code, body):
+    requests = mock_gemini(status_code, body)
 
-    with pytest.raises(httpx.HTTPStatusError):
-        gemini.ask("Hi")
+    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Provider failed"}
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "detail"),
+    [
+        (httpx.ReadTimeout("timeout"), 504, "Provider timed out"),
+        (httpx.ConnectTimeout("timeout"), 504, "Provider timed out"),
+        (httpx.ConnectError("no connection"), 502, "Provider failed"),
+    ],
+)
+def test_transport_error(mock_gemini, error, status_code, detail):
+    mock_gemini(error=error)
+
+    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+
+    assert response.status_code == status_code
+    assert response.json() == {"detail": detail}
+
+
+def test_non_json_response_returns_502(mock_gemini):
+    mock_gemini(200, content=b"<html>")
+
+    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+
+    assert response.status_code == 502
+
+
+@pytest.mark.parametrize("api_key", [None, ""])
+def test_missing_api_key_does_not_reach_provider(mock_gemini, monkeypatch, api_key):
+    requests = mock_gemini(200, {"status": "completed", "steps": []})
+    if api_key is None:
+        monkeypatch.delenv("GEMINI_API_KEY")
+    else:
+        monkeypatch.setenv("GEMINI_API_KEY", api_key)
+
+    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+
+    assert response.status_code == 502
+    assert requests == []
+
+
+def test_provider_call_has_timeout(mock_gemini):
+    requests = mock_gemini(
+        200,
+        {
+            "status": "completed",
+            "steps": [
+                {"type": "model_output", "content": [{"type": "text", "text": "Hello"}]}
+            ],
+        },
+    )
+
+    gemini.ask("Hi")
+
+    assert requests[0].extensions["timeout"]["read"] == gemini.TIMEOUT_SECONDS
+
+
+def test_provider_error_log_has_no_sensitive_data(mock_gemini, caplog):
+    mock_gemini(500, {"error": {"message": "secret provider details"}})
+
+    TestClient(app).post("/api/chat/completions", json={"message": "secret prompt"})
+
+    assert "Gemini returned HTTP 500" in caplog.text
+    assert "secret" not in caplog.text
+    assert "test-key" not in caplog.text
