@@ -40,7 +40,8 @@ Apply each rule once its stage is reached.
 - Do not run `git commit` or `git push`. Leave changes in the working tree;
   the project author commits them. You may suggest a commit message.
 - Commit messages are in English and follow Conventional Commits: `feat:`, `fix:`, `chore:`.
-- Write code (names, comments) in English.
+- Write code in English.
+- Do not add comments or docstrings to code unless asked.
 - Keep changes small, one topic at a time.
 - Agree on new dependencies and architecture changes first, unless the request calls for them.
   Pytest, Ruff and pre-commit are already approved as dev dependencies.
