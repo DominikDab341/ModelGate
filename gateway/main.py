@@ -27,4 +27,4 @@ def health() -> dict[str, str]:
 
 @app.post("/api/chat/completions")
 def create_chat_completions(request: ChatRequest) -> ChatResponse:
-    return ChatResponse(answer=gemini.ask(request.message))
+    return gemini.ask(request.message)

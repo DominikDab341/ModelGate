@@ -33,7 +33,14 @@ def mock_gemini(monkeypatch):
     return install
 
 
-def test_chat_returns_only_model_text(mock_gemini):
+@pytest.mark.parametrize(
+    ("thought_usage", "output_tokens"),
+    [
+        ({"total_thought_tokens": 49}, 72),
+        ({}, 23),
+    ],
+)
+def test_chat_returns_answer_model_and_usage(mock_gemini, thought_usage, output_tokens):
     requests = mock_gemini(
         200,
         {
@@ -48,13 +55,22 @@ def test_chat_returns_only_model_text(mock_gemini):
                     ],
                 },
             ],
+            "usage": {
+                "total_input_tokens": 7,
+                "total_output_tokens": 23,
+                **thought_usage,
+            },
         },
     )
 
     response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "Hello there"}
+    assert response.json() == {
+        "answer": "Hello there",
+        "model": gemini.MODEL,
+        "usage": {"input_tokens": 7, "output_tokens": output_tokens},
+    }
     assert len(requests) == 1
 
 
@@ -84,6 +100,18 @@ def test_empty_message_does_not_reach_provider(mock_gemini):
             },
         ),
         (200, {"status": "completed", "steps": []}),
+        (
+            200,
+            {
+                "status": "completed",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [{"type": "text", "text": "Hello"}],
+                    }
+                ],
+            },
+        ),
         (200, {"unexpected": "format"}),
         (200, []),
     ],
@@ -145,6 +173,7 @@ def test_provider_call_has_timeout(mock_gemini):
             "steps": [
                 {"type": "model_output", "content": [{"type": "text", "text": "Hello"}]}
             ],
+            "usage": {"total_input_tokens": 7, "total_output_tokens": 23},
         },
     )
 
