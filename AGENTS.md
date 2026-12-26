@@ -6,8 +6,9 @@ A learning and portfolio project that runs locally in Docker.
 
 ## Status
 
-- **Stage 1 of 3 (current, in progress):** gateway + mock-provider, one model, no database or API keys.
-- Stage 2: second provider and adapters.
+- **Stage 1 of 3 (current, in progress):** gateway calling the Anthropic API
+  through HTTPX (no SDK), one model, no database or team API keys.
+- Stage 2: mock-provider container as the second provider (model `demo`), and adapters.
 - Stage 3: PostgreSQL, teams, usage history and costs.
 
 Do not add anything from later stages or extensions (e.g. Redis, RabbitMQ) unless asked.
@@ -28,7 +29,9 @@ Apply each rule once its stage is reached.
 - Disallowed model: return 403 before the request reaches the provider.
 - Use `Decimal` for money, never `float`.
 - Never store or log prompts, responses or API keys.
-- Tests (Pytest) use the mock provider, never a paid API.
+- Read provider API keys only from environment variables (local `.env`, never committed).
+- Tests (Pytest) never call a paid API or need a real key: use `httpx.MockTransport`,
+  or the mock provider from stage 2.
 
 ## Collaboration
 
