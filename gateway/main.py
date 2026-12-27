@@ -1,19 +1,23 @@
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from gateway.providers import gemini, openrouter
 from gateway.providers.errors import ProviderError, ProviderTimeout
-from gateway.schemas import ChatRequest, ChatResponse
+from gateway.schemas import ChatRequest, ChatResponse, Model
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="ModelGate")
 
-MODELS = {
-    gemini.MODEL: gemini.ask,
-    openrouter.MODEL: openrouter.ask,
+PROVIDERS = {
+    Model.GEMINI_3_8_FLASH: gemini,
+    Model.GEMINI_3_6_FLASH: gemini,
+    Model.GEMINI_3_5_FLASH_LITE: gemini,
+    Model.NEMOTRON_3_5_LIGHTNING: openrouter,
+    Model.NEMOTRON_3_5_SUPER_VL: openrouter,
+    Model.NEMOTRON_3_NANO_OMNI: openrouter,
 }
 
 
@@ -32,7 +36,5 @@ def health() -> dict[str, str]:
 
 @app.post("/api/chat/completions")
 def create_chat_completions(request: ChatRequest) -> ChatResponse:
-    ask = MODELS.get(request.model)
-    if ask is None:
-        raise HTTPException(status_code=422, detail="Unknown model")
-    return ask(request.message)
+    provider = PROVIDERS[request.model]
+    return provider.ask(request.model, request.message)

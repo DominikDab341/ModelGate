@@ -2,14 +2,13 @@ import os
 
 from gateway.providers import http
 from gateway.providers.errors import ProviderError
-from gateway.schemas import ChatResponse, Usage
+from gateway.schemas import ChatResponse, Model, Usage
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-MODEL = "gemini-3.6-flash"
 TIMEOUT_SECONDS = 90.0
 
 
-def ask(message: str) -> ChatResponse:
+def ask(model: Model, message: str) -> ChatResponse:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise ProviderError("GEMINI_API_KEY is not set")
@@ -22,7 +21,7 @@ def ask(message: str) -> ChatResponse:
             "Api-Revision": "2026-05-20",
         },
         payload={
-            "model": MODEL,
+            "model": model,
             "input": message,
             "generation_config": {
                 "thinking_level": "low",
@@ -34,7 +33,7 @@ def ask(message: str) -> ChatResponse:
     try:
         body = response.json()
         return ChatResponse(
-            model=MODEL,
+            model=model,
             answer=_parse_answer(body),
             usage=_parse_usage(body),
         )

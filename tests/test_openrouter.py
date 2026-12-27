@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from gateway.main import app
 from gateway.providers import openrouter
+from gateway.schemas import Model
 
 COMPLETED = {
     "choices": [
@@ -45,21 +46,31 @@ def mock_openrouter(monkeypatch):
     return install
 
 
-def ask(message: str = "Hi", model: str = openrouter.MODEL) -> httpx.Response:
+def ask(
+    message: str = "Hi", model: str = Model.NEMOTRON_3_5_LIGHTNING
+) -> httpx.Response:
     return TestClient(app).post(
         "/api/chat/completions", json={"model": model, "message": message}
     )
 
 
-def test_openrouter_model_returns_unified_response(mock_openrouter):
+@pytest.mark.parametrize(
+    "model",
+    [
+        Model.NEMOTRON_3_5_LIGHTNING,
+        Model.NEMOTRON_3_5_SUPER_VL,
+        Model.NEMOTRON_3_NANO_OMNI,
+    ],
+)
+def test_openrouter_model_returns_unified_response(mock_openrouter, model):
     requests = mock_openrouter(httpx.Response(200, json=COMPLETED))
 
-    response = ask()
+    response = ask(model=model)
 
     assert response.status_code == 200
     assert response.json() == {
         "answer": "Hello there",
-        "model": openrouter.MODEL,
+        "model": model,
         "usage": {"input_tokens": 7, "output_tokens": 23},
     }
     assert len(requests) == 1
@@ -67,7 +78,7 @@ def test_openrouter_model_returns_unified_response(mock_openrouter):
     assert requests[0].headers["Authorization"] == "Bearer test-key"
     assert requests[0].extensions["timeout"]["read"] == openrouter.TIMEOUT_SECONDS
     sent = json.loads(requests[0].content)
-    assert sent["model"] == openrouter.MODEL
+    assert sent["model"] == model
     assert sent["messages"] == [{"role": "user", "content": "Hi"}]
 
 
@@ -140,7 +151,7 @@ def test_unknown_model_does_not_reach_provider(mock_openrouter):
     response = ask(model="unknown")
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "Unknown model"}
+    assert response.json()["detail"][0]["loc"] == ["body", "model"]
     assert requests == []
 
 

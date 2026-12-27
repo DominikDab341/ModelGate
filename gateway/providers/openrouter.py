@@ -2,14 +2,13 @@ import os
 
 from gateway.providers import http
 from gateway.providers.errors import ProviderError
-from gateway.schemas import ChatResponse, Usage
+from gateway.schemas import ChatResponse, Model, Usage
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL = "nvidia/nemotron-3.5-lightning:free"
 TIMEOUT_SECONDS = 90.0
 
 
-def ask(message: str) -> ChatResponse:
+def ask(model: Model, message: str) -> ChatResponse:
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise ProviderError("OPENROUTER_API_KEY is not set")
@@ -19,7 +18,7 @@ def ask(message: str) -> ChatResponse:
         API_URL,
         headers={"Authorization": f"Bearer {api_key}"},
         payload={
-            "model": MODEL,
+            "model": model,
             "messages": [{"role": "user", "content": message}],
             "reasoning": {"effort": "none"},
         },
@@ -29,7 +28,7 @@ def ask(message: str) -> ChatResponse:
     try:
         body = response.json()
         return ChatResponse(
-            model=MODEL,
+            model=model,
             answer=_parse_answer(body),
             usage=_parse_usage(body),
         )
