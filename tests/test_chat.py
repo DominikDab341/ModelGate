@@ -1,9 +1,12 @@
+import json
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gateway.main import app
+from gateway.main import PROVIDERS, app
 from gateway.providers import gemini
+from gateway.schemas import Model
 
 
 @pytest.fixture
@@ -26,11 +29,15 @@ def mock_gemini(monkeypatch):
             return httpx.Response(status_code, json=body)
 
         client = httpx.Client(transport=httpx.MockTransport(handler))
-        monkeypatch.setattr(gemini.httpx, "post", client.post)
+        monkeypatch.setattr(httpx, "post", client.post)
         monkeypatch.setenv("GEMINI_API_KEY", "test-key")
         return requests
 
     return install
+
+
+def test_every_model_has_a_provider():
+    assert set(PROVIDERS) == set(Model)
 
 
 @pytest.mark.parametrize(
@@ -63,21 +70,49 @@ def test_chat_returns_answer_model_and_usage(mock_gemini, thought_usage, output_
         },
     )
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "Hi"}
+    )
 
     assert response.status_code == 200
     assert response.json() == {
         "answer": "Hello there",
-        "model": gemini.MODEL,
+        "model": Model.GEMINI_3_6_FLASH,
         "usage": {"input_tokens": 7, "output_tokens": output_tokens},
     }
     assert len(requests) == 1
 
 
+@pytest.mark.parametrize(
+    "model",
+    [Model.GEMINI_3_8_FLASH, Model.GEMINI_3_6_FLASH, Model.GEMINI_3_5_FLASH_LITE],
+)
+def test_selected_gemini_model_is_sent_and_returned(mock_gemini, model):
+    requests = mock_gemini(
+        200,
+        {
+            "status": "completed",
+            "steps": [
+                {"type": "model_output", "content": [{"type": "text", "text": "Hello"}]}
+            ],
+            "usage": {"total_input_tokens": 7, "total_output_tokens": 23},
+        },
+    )
+
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": model, "message": "Hi"}
+    )
+
+    assert response.json()["model"] == model
+    assert json.loads(requests[0].content)["model"] == model
+
+
 def test_empty_message_does_not_reach_provider(mock_gemini):
     requests = mock_gemini(200, {"steps": []})
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "  "})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "  "}
+    )
 
     assert response.status_code == 422
     assert requests == []
@@ -119,7 +154,9 @@ def test_empty_message_does_not_reach_provider(mock_gemini):
 def test_provider_failure_returns_502(mock_gemini, status_code, body):
     requests = mock_gemini(status_code, body)
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "Hi"}
+    )
 
     assert response.status_code == 502
     assert response.json() == {"detail": "Provider failed"}
@@ -137,7 +174,9 @@ def test_provider_failure_returns_502(mock_gemini, status_code, body):
 def test_transport_error(mock_gemini, error, status_code, detail):
     mock_gemini(error=error)
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "Hi"}
+    )
 
     assert response.status_code == status_code
     assert response.json() == {"detail": detail}
@@ -146,7 +185,9 @@ def test_transport_error(mock_gemini, error, status_code, detail):
 def test_non_json_response_returns_502(mock_gemini):
     mock_gemini(200, content=b"<html>")
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "Hi"}
+    )
 
     assert response.status_code == 502
 
@@ -159,7 +200,9 @@ def test_missing_api_key_does_not_reach_provider(mock_gemini, monkeypatch, api_k
     else:
         monkeypatch.setenv("GEMINI_API_KEY", api_key)
 
-    response = TestClient(app).post("/api/chat/completions", json={"message": "Hi"})
+    response = TestClient(app).post(
+        "/api/chat/completions", json={"model": Model.GEMINI_3_6_FLASH, "message": "Hi"}
+    )
 
     assert response.status_code == 502
     assert requests == []
@@ -177,7 +220,7 @@ def test_provider_call_has_timeout(mock_gemini):
         },
     )
 
-    gemini.ask("Hi")
+    gemini.ask(Model.GEMINI_3_6_FLASH, "Hi")
 
     assert requests[0].extensions["timeout"]["read"] == gemini.TIMEOUT_SECONDS
 
@@ -185,7 +228,10 @@ def test_provider_call_has_timeout(mock_gemini):
 def test_provider_error_log_has_no_sensitive_data(mock_gemini, caplog):
     mock_gemini(500, {"error": {"message": "secret provider details"}})
 
-    TestClient(app).post("/api/chat/completions", json={"message": "secret prompt"})
+    TestClient(app).post(
+        "/api/chat/completions",
+        json={"model": Model.GEMINI_3_6_FLASH, "message": "secret prompt"},
+    )
 
     assert "Gemini returned HTTP 500" in caplog.text
     assert "secret" not in caplog.text

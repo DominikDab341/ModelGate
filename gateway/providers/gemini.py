@@ -1,49 +1,39 @@
 import os
 
-import httpx
-
-from gateway.providers.errors import ProviderError, ProviderTimeout
-from gateway.schemas import ChatResponse, Usage
+from gateway.providers import http
+from gateway.providers.errors import ProviderError
+from gateway.schemas import ChatResponse, Model, Usage
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-MODEL = "gemini-3.6-flash"
 TIMEOUT_SECONDS = 90.0
 
 
-def ask(message: str) -> ChatResponse:
+def ask(model: Model, message: str) -> ChatResponse:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise ProviderError("GEMINI_API_KEY is not set")
 
-    try:
-        response = httpx.post(
-            API_URL,
-            headers={
-                "x-goog-api-key": api_key,
-                "Api-Revision": "2026-05-20",
+    response = http.post(
+        "Gemini",
+        API_URL,
+        headers={
+            "x-goog-api-key": api_key,
+            "Api-Revision": "2026-05-20",
+        },
+        payload={
+            "model": model,
+            "input": message,
+            "generation_config": {
+                "thinking_level": "low",
             },
-            json={
-                "model": MODEL,
-                "input": message,
-                "generation_config": {
-                    "thinking_level": "low",
-                },
-            },
-            timeout=TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-    except httpx.TimeoutException as error:
-        raise ProviderTimeout("Gemini timed out") from error
-    except httpx.HTTPStatusError as error:
-        status_code = error.response.status_code
-        raise ProviderError(f"Gemini returned HTTP {status_code}") from error
-    except httpx.RequestError as error:
-        raise ProviderError("Gemini request failed") from error
+        },
+        timeout=TIMEOUT_SECONDS,
+    )
 
     try:
         body = response.json()
         return ChatResponse(
-            model=MODEL,
+            model=model,
             answer=_parse_answer(body),
             usage=_parse_usage(body),
         )
