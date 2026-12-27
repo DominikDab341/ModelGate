@@ -9,6 +9,7 @@ class Usage(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    model: str
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
